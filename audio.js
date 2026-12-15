@@ -4,6 +4,8 @@
   let context;
   let output;
   let muted = false;
+  let playback;
+  const eighth = 0.33;
 
   // Call synchronously from a tap or key press, including on iOS Safari.
   function unlock() {
@@ -47,7 +49,7 @@
     [9, 0.004, 0.09],
   ];
 
-  function note(midi, start, volume) {
+  function note(midi, start, volume, session, duration) {
     const fundamental = 440 * 2 ** ((midi - 69) / 12);
     const sustain = Math.min(1.35, Math.max(0.65, 2 ** ((60 - midi) / 48)));
 
@@ -59,15 +61,23 @@
       const envelope = context.createGain();
       oscillator.frequency.value = frequency;
       oscillator.connect(envelope);
-      envelope.connect(output);
+      envelope.connect(session?.channel ?? output);
 
       const peak = volume * strength;
-      const end = start + decay * sustain;
+      const lifetime = decay * sustain;
+      const end = start + (duration ?? lifetime);
       envelope.gain.setValueAtTime(0, start);
       envelope.gain.linearRampToValueAtTime(peak, start + 0.004);
       envelope.gain.exponentialRampToValueAtTime(peak * 0.62, start + 0.045);
+      if (session) {
+        // Let held strings decay naturally, then damp just before key-up.
+        const held = duration - Math.min(0.09, duration * 0.3);
+        const level = peak * 0.62 * Math.exp(-2.5 * (held - 0.045) / lifetime);
+        envelope.gain.exponentialRampToValueAtTime(Math.max(0.00001, level), start + held);
+      }
       envelope.gain.exponentialRampToValueAtTime(0.00001, end);
       oscillator.start(start);
+      session?.sources.push(oscillator);
       oscillator.stop(end);
     }
   }
@@ -86,8 +96,75 @@
     [60, 64, 67, 72].forEach((midi, i) => note(midi, start + i * 0.085, 0.55));
   }
 
+  function stopDemo() {
+    if (!playback) return;
+    const { channel, sources } = playback;
+    playback = null;
+    const now = context.currentTime;
+    channel.gain.setTargetAtTime(0, now, 0.003);
+    for (const source of sources) {
+      source.onended = null;
+      source.stop(now + 0.015);
+    }
+  }
+
+  function demo(piece, onStep, onEnd) {
+    stopDemo();
+    if (muted || !piece?.targets?.length || !Number.isFinite(piece.span) || piece.span <= 0) return false;
+    if (!output || context.state !== 'running') unlock();
+    if (!output) return false;
+
+    try {
+      const groups = new Map();
+      for (const target of piece.targets) {
+        const { midi, at, duration } = target;
+        if (!Number.isFinite(midi) || midi < 0 || midi > 127 ||
+            !Number.isFinite(at) || at < 0 || !Number.isFinite(duration) ||
+            duration < 0.5 || at + duration > piece.span * 4) return false;
+        if (!groups.has(at)) groups.set(at, []);
+        groups.get(at).push(target);
+      }
+
+      const channel = context.createGain();
+      channel.connect(output);
+      const session = { channel, sources: [] };
+      playback = session;
+
+      // One silent sample per cue keeps highlights on the audio clock,
+      // including when playback is interrupted or the tab is throttled.
+      const silent = context.createBuffer(1, 1, context.sampleRate);
+      function cue(time, callback) {
+        const marker = context.createBufferSource();
+        marker.buffer = silent;
+        marker.connect(channel);
+        marker.onended = () => {
+          if (playback === session) callback();
+        };
+        marker.start(time);
+        session.sources.push(marker);
+      }
+
+      const start = context.currentTime + 0.03;
+      for (const [at, notes] of groups) {
+        const time = start + at * eighth;
+        const volume = 0.9 / Math.sqrt(notes.length);
+        for (const n of notes) note(n.midi, time, volume, session, n.duration * eighth);
+        cue(time, () => onStep?.(notes));
+      }
+      cue(start + piece.span * 4 * eighth, () => {
+        playback = null;
+        onEnd?.();
+      });
+      return true;
+    } catch {
+      stopDemo();
+      return false;
+    }
+  }
+
   function mute(value) {
     muted = Boolean(value);
+    if (muted) stopDemo();
     if (muted && output) {
       // Fade out the entire chord, including any notes scheduled ahead.
       output.gain.setTargetAtTime(0, context.currentTime, 0.004);
@@ -95,5 +172,5 @@
     }
   }
 
-  window.Piano = { unlock, play, finish, mute };
+  window.Piano = { unlock, play, finish, mute, demo, stopDemo };
 })();

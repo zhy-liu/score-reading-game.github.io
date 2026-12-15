@@ -68,5 +68,5 @@
   }
 
   new ResizeObserver(draw).observe(element);
-  window.Staff = { show(note) { current = note; draw(); }, reference, example };
+  window.Staff = { show(note) { current = note; draw(); }, reference, example, paths };
 })();
