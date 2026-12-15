@@ -7,17 +7,16 @@
   <meta name="description" content="跟着高亮音符读钢琴大谱表，在限时练习中学习左右手交替、双手合奏、调号与和弦。">
   <title>喵喵读谱 · 钢琴五线谱练习</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-  <link rel="stylesheet" href="style.css?v=2">
-  <script src="drill.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="audio.js?v=2" defer></script>
-  <script src="staff.js?v=2" defer></script>
+  <script src="staff.js?v=3" defer></script>
   <script src="pieces/grade1.js" defer></script>
   <script src="pieces/grade2.js" defer></script>
   <script src="pieces/grade3.js" defer></script>
-  <script src="score.js" defer></script>
+  <script src="score.js?v=3" defer></script>
   <script src="glyphs.js" defer></script>
   <script src="grand.js" defer></script>
-  <script src="game.js?v=2" defer></script>
+  <script src="game.js?v=3" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -110,17 +109,9 @@
             <strong id="countdown">01:00</strong>
           </div>
         </div>
-        <div class="staff-area">
-          <div id="staff" hidden></div>
-          <div id="score"></div>
-          <div id="feedback" role="status"></div>
-        </div>
+        <div id="score"></div>
         <div id="book-tools">
-          <div id="alter" role="group" aria-label="下一个音的升降记号">
-            <button data-alter="b" aria-label="降号" title="降号（方向键下）"><b>♭</b><span>降</span></button>
-            <button data-alter="" aria-label="自然音" title="自然音（方向键左）" aria-pressed="true"><b>♮</b><span>本位</span></button>
-            <button data-alter="#" aria-label="升号" title="升号（方向键上）"><b>♯</b><span>升</span></button>
-          </div>
+          <div id="feedback" role="status"></div>
           <div class="piece-picker">
             <button id="prev-piece" aria-label="上一段"><svg class="icon"><use href="#i-prev"/></svg></button>
             <label class="piece-title">
@@ -138,8 +129,7 @@
           <button class="secondary" id="pause" hidden><svg class="icon"><use href="#i-pause"/></svg>暂停练习</button>
         </div>
       </section>
-      <p class="hint"><svg class="icon"><use href="#i-keyboard"/></svg><span>点击音名，或按键盘上对应的字母作答</span></p>
-      <p class="book-hint">跟着紫色音符答题，遇到升降音先选 ♯ 或 ♭</p>
+      <p class="hint"><svg class="icon"><use href="#i-keyboard"/></svg><span>按字母键选上排，按住 Shift 再按字母键选下排</span></p>
     </div>
   </main>
   <dialog id="modal" aria-labelledby="modal-title">

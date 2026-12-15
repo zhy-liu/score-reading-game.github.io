@@ -10,6 +10,18 @@
   const pitches = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const marks = key => signatures[key].startsWith('B') ? 'b' : '#';
 
+  // Keep the same seven accidentals throughout an excerpt. A local sharp
+  // in a flat key (or vice versa) takes priority in its own column.
+  function keyRow({ key, targets }) {
+    const required = new Map();
+    for (const { name, alter } of targets) {
+      if (alter) required.set(name, alter);
+    }
+    const kinds = new Set(required.values());
+    const fallback = kinds.size === 1 ? kinds.values().next().value : marks(key);
+    return Array.from('CDEFGAB', name => required.get(name) || fallback);
+  }
+
   function pitch(token, clef, key, ledger) {
     const [, name, alter, register] = /^([A-G])([#b]?)([1-7])$/.exec(token);
     const octave = Number(register);
@@ -78,7 +90,7 @@
     return { page, no, meter, key, span, tracks, targets };
   }
 
-  const Score = { parse, signatures, marks, signs };
+  const Score = { parse, signatures, marks, signs, keyRow };
   if (typeof module !== 'undefined' && module.exports) module.exports = Score;
   else window.Score = Score;
 })();

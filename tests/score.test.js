@@ -46,6 +46,28 @@ function excerpt(grade, page, no) {
   return Score.parse(globalThis.PracticeBook[grade].find(p => p.page === page && p.no === no));
 }
 
+test('one fixed seven-key lower row covers every altered answer in each excerpt', () => {
+  for (const source of Object.values(globalThis.PracticeBook).flat()) {
+    const piece = Score.parse(source);
+    const row = Score.keyRow(piece);
+    assert.equal(row.length, 7);
+    assert.ok(row.every(sign => sign === '#' || sign === 'b'));
+    const altered = piece.targets.filter(note => note.alter);
+    for (const note of altered) {
+      assert.equal(row['CDEFGAB'.indexOf(note.name)], note.alter, `PDF ${piece.page}/${piece.no} ${note.label}`);
+    }
+    if (new Set(altered.map(note => note.alter)).size === 1) {
+      assert.deepEqual(row, Array(7).fill(altered[0].alter));
+    }
+  }
+});
+
+test('mixed excerpts keep F sharp accessible alongside B flat and E flat', () => {
+  assert.equal(Score.keyRow(excerpt(2, 78, 3)).join(''), 'bbb#bbb');
+  assert.equal(Score.keyRow(excerpt(2, 82, 2)).join(''), 'bbbbbbb');
+  assert.equal(Score.keyRow(excerpt(3, 98, 3)).join(''), '#######');
+});
+
 test('key signatures span octaves, while accidentals reset by pitch, staff and measure', () => {
   const score = Score.parse({
     key: 'D', meter: '4/4',

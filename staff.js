@@ -18,33 +18,14 @@
     return `${lines}<path d="${paths[clef]}" fill="#332e45" transform="translate(.76 ${anchor}) scale(.004 -.004)"/>`;
   }
 
-  function noteShape(step, x, color, stem = true) {
+  function noteShape(step, x, color) {
     const y = -step / 2;
     let ledgers = '';
     for (let row = 1; row <= y; row++) ledgers += line(x - 1, row, 2, .12);
     for (let row = -5; row >= y; row--) ledgers += line(x - 1, row, 2, .12);
-    const up = step < 4;
-    const length = Math.max(3.5, Math.abs(y + 2));
-    const stemPath = up ? `M.517 -.09V${-length}` : `M-.517 .09V${length}`;
     return `${ledgers}<g transform="translate(${x} ${y})" fill="${color}">
       <path d="${paths.head}" transform="translate(-.59 0) scale(.004 -.004)"/>
-      ${stem ? `<path d="${stemPath}" stroke="${color}" stroke-width=".143" stroke-linecap="round"/>` : ''}
     </g>`;
-  }
-
-  let current;
-  const element = document.querySelector('#staff');
-
-  function draw() {
-    if (!current || !element.clientWidth) return;
-    const { clef, step } = current;
-    const space = Math.min(element.clientHeight / 9.4, element.clientWidth / 16);
-    const width = element.clientWidth / space;
-    const position = step === 0 ? '第一线' : step > 0 ? `第一线上方 ${step} 个半线距` : `第一线下方 ${-step} 个半线距`;
-    element.innerHTML = `<svg viewBox="0 -6.7 ${width} 9.4" role="img" aria-label="${clef === 'treble' ? '高' : '低'}音谱号，${position}">
-      ${stave(clef, width)}
-      ${noteShape(step, width / 2, '#7946ed')}
-    </svg>`;
   }
 
   function reference(clef) {
@@ -52,7 +33,7 @@
     const firstStep = clef === 'treble' ? -2 : 0;
     const notes = Array.from(names, (name, i) => {
       const x = 5 + i * 2;
-      return noteShape(firstStep + i, x, '#7946ed', false) +
+      return noteShape(firstStep + i, x, '#7946ed') +
         `<text x="${x}" y="3.1" fill="#4c4368" font-size="1.3" font-weight="900" text-anchor="middle">${name}</text>`;
     });
     return `<svg viewBox="-.1 -6.1 26.5 10" role="img" aria-label="${clef === 'treble' ? '高' : '低'}音谱号对照表">
@@ -60,13 +41,5 @@
     </svg>`;
   }
 
-  function example(note) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '-.1 -6.7 11 9.4');
-    svg.innerHTML = stave(note.clef, 10.6) + noteShape(note.step, 6.8, '#7946ed');
-    return svg;
-  }
-
-  new ResizeObserver(draw).observe(element);
-  window.Staff = { show(note) { current = note; draw(); }, reference, example, paths };
+  window.Staff = { reference, paths };
 })();
