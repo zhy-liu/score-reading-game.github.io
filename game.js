@@ -27,7 +27,10 @@
     const requested = Number(params.get('piece')) - 1;
     pieceIndex = Number.isInteger(requested) && pieces()[requested] ? requested : 0;
   }
-  let selection;
+  const stageButtons = [...document.querySelectorAll('#stages button')];
+  const pairButtons = [];
+  let startStage = Practice.stages.includes(params.get('hands')) ? params.get('hands') : 'right';
+  let lesson;
   let demoPlaying = false;
   let duration = durations.includes(saved.duration) ? saved.duration : 60;
   let muted = !!saved.muted;
@@ -36,7 +39,6 @@
   let localOnly = false;
   let round = null;
   let phase = 'ready';
-  let preview;
   let frame;
   let activeMenu = null;
 
@@ -84,7 +86,7 @@
   });
   for (const letter of letters) lowerKeys.push(makeKey(letter, true));
 
-  function displayPiece(piece) {
+  function updateKeys(piece) {
     Score.keyRow(piece).forEach((sign, i) => {
       const key = lowerKeys[i];
       const letter = letters[i];
@@ -96,7 +98,63 @@
       key.innerHTML = `<b>${letter}<span>${Score.signs[sign]}</span></b>`;
       keys.set(label, key);
     });
-    Grand.show(piece);
+  }
+
+  for (let i = 1; i <= 4; i++) {
+    const button = document.createElement('button');
+    button.className = 'pair';
+    button.setAttribute('aria-keyshortcuts', i);
+    button.onclick = () => answer(button.dataset.label);
+    $('#pairs').append(button);
+    pairButtons.push(button);
+  }
+
+  function answerButton(label) {
+    return lesson.stage === 'both' ? pairButtons.find(b => b.dataset.label === label) : keys.get(label);
+  }
+
+  function displayStage(piece, stage) {
+    const both = stage === 'both';
+    const questions = Practice.questions(piece, stage);
+    lesson = { piece, stage, questions, pos: 0 };
+    document.body.dataset.stage = stage;
+    stageButtons.forEach(button => {
+      button.setAttribute('aria-pressed', button.dataset.stage === stage);
+      button.disabled = phase !== 'ready';
+    });
+    $('#keys').hidden = both;
+    $('#pairs').hidden = !both;
+    $('.hint span').textContent = both
+      ? '上行是右手，下行是左手。点击组合或按数字键 1–4'
+      : '按字母键选上排，按住 Shift 再按字母键选下排';
+    if (!both) updateKeys(piece);
+    Grand.show(piece, stage, questions[0].notes);
+    readQuestion(true);
+  }
+
+  function readQuestion(first = false) {
+    const { questions, pos, piece, stage } = lesson;
+    const q = questions[pos];
+    if (!first) Grand.focus(q.notes);
+    $('#note-progress').innerHTML = `<span>第 ${q.bar + 1} 小节</span><strong>第 ${pos + 1} / ${questions.length} 题</strong>`;
+    $('#feedback').dataset.ref = `PDF ${piece.page} 页 · 第 ${piece.no} 题`;
+    if (stage === 'both') {
+      const tone = label => `<b${label.length > 4 ? ' class="chord"' : ''}>${label}</b>`;
+      Practice.choices(piece, q).forEach(([right, left], i) => {
+        const button = pairButtons[i];
+        button.dataset.label = `${right} / ${left}`;
+        button.innerHTML = `<i>${i + 1}</i><span>右手</span>${tone(right)}<span>左手</span>${tone(left)}`;
+      });
+    }
+  }
+
+  for (const button of stageButtons) {
+    button.onclick = () => {
+      if (phase !== 'ready' || button.dataset.stage === startStage) return;
+      stopDemo();
+      startStage = button.dataset.stage;
+      displayStage(lesson.piece, startStage);
+    };
   }
 
   function stopDemo() {
@@ -104,14 +162,14 @@
     demoPlaying = false;
     Piano.stopDemo();
     $('#demo').innerHTML = icon('sound') + '试听';
-    Grand.focus([preview]);
+    Grand.focus(lesson.questions[0].notes);
   }
 
   $('#demo').onclick = () => {
     if (demoPlaying) return stopDemo();
     if (muted) { muted = false; updateSound(); save(); }
     Piano.unlock();
-    demoPlaying = Piano.demo(selection, Grand.focus, stopDemo);
+    demoPlaying = Piano.demo(Practice.demo(lesson.piece, lesson.stage), Grand.focus, stopDemo);
     if (demoPlaying) $('#demo').innerHTML = icon('stop') + '停止';
     else $('#feedback').textContent = '请检查浏览器音频权限';
   };
@@ -119,14 +177,13 @@
   function choosePiece(index) {
     stopDemo();
     pieceIndex = (index + pieces().length) % pieces().length;
-    selection = Score.parse(pieces()[pieceIndex]);
-    preview = selection.targets[0];
+    const selection = Score.parse(pieces()[pieceIndex]);
     $('#pick-piece').value = String(pieceIndex);
     $('#position').textContent = `谱例 ${pieceIndex + 1} / ${pieces().length}`;
     $('#position').title = `PDF 第 ${selection.page} 页 · 第 ${selection.no} 题`;
     $('#source-ref').textContent = `PDF ${selection.page} 页 · 第 ${selection.no} 题`;
     $('#feedback').textContent = '';
-    displayPiece(selection);
+    displayStage(selection, startStage);
   }
   $('#prev-piece').onclick = () => { choosePiece(pieceIndex - 1); save(); };
   $('#next-piece').onclick = () => { choosePiece(pieceIndex + 1); save(); };
@@ -196,7 +253,7 @@
 
   function clearFeedback() {
     $('#feedback').textContent = '';
-    keys.forEach(button => { button.className = 'key'; });
+    for (const button of [...keys.values(), ...pairButtons]) button.classList.remove('miss', 'hit');
   }
 
   function reset() {
@@ -221,47 +278,39 @@
     choosePiece(pieces()[pieceIndex] ? pieceIndex : 0);
   }
 
-  function readNote(note) {
-    round.note = note;
-    const total = round.piece.targets.length;
-    $('#note-progress').innerHTML = `<span>第 ${note.bar + 1} 小节</span><strong>第 ${note.index + 1} / ${total} 音</strong>`;
-    $('#feedback').dataset.ref = `PDF ${round.piece.page} 页 · 第 ${round.piece.no} 题`;
-    Grand.focus([note]);
-  }
-
   function nextQuestion() {
     clearFeedback();
     round.lockUntil = 0;
-    const next = round.piece.targets[round.note.index + 1];
-    if (next) return readNote(next);
-    // Each excerpt is read in full before a different one is drawn.
+    if (++lesson.pos < lesson.questions.length) return readQuestion();
+    const next = Practice.stages[Practice.stages.indexOf(lesson.stage) + 1];
+    if (next) return displayStage(lesson.piece, next);
+
+    // A chosen starting stage applies to every excerpt in this round.
     if (!round.unread.length) round.unread = pieces().filter(p => p !== round.source);
     const slot = Math.floor(Math.random() * round.unread.length);
     round.source = round.unread.splice(slot, 1)[0];
-    round.piece = Score.parse(round.source);
-    displayPiece(round.piece);
-    readNote(round.piece.targets[0]);
+    displayStage(Score.parse(round.source), startStage);
   }
 
   function start() {
     closeMenu();
     stopDemo();
     Piano.unlock();
+    if (phase === 'done') reset();
     $('#settings').hidden = $('#start').hidden = true;
     $('#stats').hidden = $('#pause').hidden = false;
     $('#right').textContent = $('#wrong').textContent = '0';
     round = {
       right: 0, wrong: 0, streak: 0, longest: 0, completed: 0,
-      source: pieces()[pieceIndex], piece: selection, unread: pieces().filter((_, i) => i !== pieceIndex),
-      note: preview, misses: new Map(), lockUntil: 0, end: performance.now() + duration * 1000,
+      source: pieces()[pieceIndex], unread: pieces().filter((_, i) => i !== pieceIndex),
+      misses: new Map(), lockUntil: 0, end: performance.now() + duration * 1000,
     };
     phase = 'playing';
     document.body.classList.add('reading');
     $('.piece-picker').hidden = $('#demo').hidden = true;
     $('#note-progress').hidden = false;
-    displayPiece(selection);
-    clearFeedback();
-    readNote(preview);
+    // Keep the same options if the player starts by tapping an answer.
+    stageButtons.forEach(button => { button.disabled = true; });
     tick();
   }
 
@@ -289,12 +338,20 @@
     if (now >= round.end) return finish();
     // Only accept an answer once the next question has actually been drawn.
     if (round.lockUntil) return;
-    const note = round.note;
-    const correct = note.label === chosen;
-    round.lockUntil = now + (correct ? 180 : 850);
-    Grand.mark(note.index, correct ? 'passed' : 'missed');
-    if (note.index === round.piece.targets.length - 1) round.completed++;
-    Piano.play(note.midi);
+    const { stage, piece, pos, questions } = lesson;
+    const question = questions[pos];
+    const correct = question.label === chosen;
+    const last = pos === questions.length - 1;
+    const both = stage === 'both';
+    const result = correct ? 'passed' : 'missed';
+    const delay = last ? 450 : both ? 320 : 180;
+    round.lockUntil = now + (correct ? delay : both ? 1100 : 850);
+    for (const note of question.notes) {
+      if (note.at === question.at && !note.origin) Grand.mark(note.index, result);
+    }
+    if (last && both) round.completed++;
+    Piano.play(question.notes.map(n => n.midi));
+
     const feedback = $('#feedback');
     feedback.className = correct ? 'correct' : 'incorrect';
     if (correct && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -302,7 +359,8 @@
         { translate: '0 0' }, { translate: '0 -7px' }, { translate: '0 0' },
       ], { duration: 230, easing: 'ease-out' });
     }
-    keys.get(note.label).classList.add('hit');
+    const solution = answerButton(question.label);
+    solution.classList.add('hit');
     if (correct) {
       round.right++;
       round.streak++;
@@ -313,12 +371,12 @@
       round.wrong++;
       round.streak = 0;
       $('#wrong').textContent = round.wrong;
-      const id = [round.piece.page, round.piece.no, note.index, chosen].join('-');
-      const miss = round.misses.get(id) || { note, letter: chosen, count: 0, piece: round.piece };
+      const id = [piece.page, piece.no, stage, pos, chosen].join('-');
+      const miss = round.misses.get(id) || { question, chosen, count: 0, piece };
       miss.count++;
       round.misses.set(id, miss);
-      keys.get(chosen).classList.add('miss');
-      feedback.textContent = `你选了 ${chosen}，正确音名 ${note.label}`;
+      answerButton(chosen).classList.add('miss');
+      feedback.textContent = both ? `正确组合是第 ${pairButtons.indexOf(solution) + 1} 项` : `你选了 ${chosen}，正确音名 ${question.label}`;
     }
   }
 
@@ -395,20 +453,24 @@
         <div><b>${round.right}</b>答对</div><div><b>${round.wrong}</b>答错</div>
         <div><b>${accuracy(round)}</b>正确率</div><div><b>${round.longest}</b>最高连对</div>
       </div>
-      ${empty ? '<p>点击下方音名或按对应字母键来答题。</p>' : ''}
+      ${empty ? '<p>点击谱面下方的选项来答题。</p>' : ''}
       ${round.wrong ? action('review', '查看错题（' + round.wrong + '）', '', 'modal-link') : ''}
       ${storageNote()}
       <div class="modal-actions">${action('restart', '再来一轮', 'restart')}${action('home', '返回首页', '', 'secondary')}</div>`;
   }
 
   function reviewBody() {
-    const rows = Array.from(round.misses.values(), ({ note, letter, count, piece }) => `
-      <div class="miss-row">
-        <div><b>${note.clef === 'treble' ? '高音' : '低音'}谱号</b> · ${note.label || note.name}${note.octave}
-          <small>PDF ${piece.page} 页第 ${piece.no} 题<br>第 ${note.bar+1} 小节</small>
-          <small>误选 ${letter} · ${count} 次</small></div>
-        <button class="listen" data-play="${note.midi}" aria-label="听 ${note.label || note.name}${note.octave} 的琴声">${icon('sound')}</button>
-      </div>`).join('');
+    const rows = Array.from(round.misses.values(), ({ question, chosen, count, piece }) => {
+      const { notes, stage, bar, pair, label } = question;
+      const correct = pair ? `右手 ${pair[0]}<br>左手 ${pair[1]}` : `${Practice.names[stage]} ${label}${notes[0].octave}`;
+      return `<div class="miss-row">
+        <div><b>${correct}</b>
+          <small>PDF ${piece.page} 页第 ${piece.no} 题<br>第 ${bar + 1} 小节</small>
+          <small>误选 ${chosen} · ${count} 次</small></div>
+        <button class="listen" data-play="${notes.map(n => n.midi).join(',')}" aria-label="听正确答案">${icon('sound')}</button>
+      </div>`;
+    }).join('');
+
     return `<h2 id="modal-title">错题回顾</h2><p class="sub">点击喇叭听正确的音高</p>
       <div class="misses">${rows}</div>${action('back', '返回成绩', '', 'secondary')}`;
   }
@@ -427,11 +489,13 @@
     } else if (view === 'help') {
       content.innerHTML = `<h2 id="modal-title">玩法说明</h2>
         <div class="instructions">
-          <p>选择级别和时长，点击「开始练习」，也可以直接选音名开始计时。每答对一个音得 1 分，可用键盘 A–G 作答。</p>
-          <h3>怎样读双行谱？</h3>
-          <p>从左往右跟着紫色音符读。同一拍的多个音从低到高逐个答，即使音名相同也要分别答。自动跳过休止符和延音线连接的后一个音。</p>
-          <p>上排是本位音，下排是对应的升音或降音。根据调号和临时记号直接点选，例如降 B 就点 B♭。用键盘时，按字母键选上排，按住 Shift 加字母键选下排。</p>
-          <p>三级谱例选自《英皇钢琴视奏进阶教程 1–3 级》。点「谱例」按 PDF 页码和题号选段，点「试听」听两手合奏。每段四小节，读完自动换题。计分只看音名和升降，不考八度和弹奏节奏。</p>
+          <p>选择级别和时长，点「开始练习」或直接作答。每段先读右手，再读左手，最后读双手。开始前可以点上方步骤，从选中的阶段开始每一段。</p>
+          <h3>右手、左手 · 分开读一行</h3>
+          <p>跟着紫色音符从左往右读，同一只手的和弦从低到高逐个答。上排选本位音，下排选升音或降音。键盘 A–G 选上排，按住 Shift 加字母键选下排。</p>
+          <h3>双手 · 看两行，四选一</h3>
+          <p>紫色竖条标出当前时刻。上行是右手，下行是左手，把仍在持续的紫色音也算上。加号表示同手一起弹的音，没有声音的一手选「休止」。点击正确组合或按数字键 1–4。</p>
+          <p>每题答对得 1 分，三个阶段共用倒计时。只考音名和升降，不考八度或节奏。读完双手后自动切换同级下一段。</p>
+          <p>谱例选自《英皇钢琴视奏进阶教程 1–3 级》，每段四小节。点「谱例」按 PDF 页码选段，点「试听」听当前阶段的演奏。</p>
           <h3>高音谱号 · 从中央 C 开始</h3>${Staff.reference('treble')}
           <h3>低音谱号 · 最右边是中央 C</h3>${Staff.reference('bass')}
         </div>${action('close', '知道了')}`;
@@ -445,8 +509,8 @@
       content.innerHTML = reviewBody();
       const misses = Array.from(round.misses.values());
       content.querySelectorAll('.miss-row').forEach((row, i) => {
-        const { piece, note } = misses[i];
-        row.prepend(Grand.example(piece, note));
+        const { piece, question } = misses[i];
+        row.prepend(Grand.example(piece, question));
       });
     }
     if (!modal.open) modal.showModal();
@@ -469,7 +533,7 @@
     if (button.dataset.play) {
       if (muted) { muted = false; updateSound(); save(); }
       Piano.unlock();
-      Piano.play(Number(button.dataset.play));
+      Piano.play(button.dataset.play.split(',').map(Number));
       return;
     }
     switch (button.dataset.action) {
@@ -501,9 +565,17 @@
       else pause();
       return;
     }
+    if (activeMenu || e.target === $('#pick-piece')) return;
+    if (lesson.stage === 'both') {
+      if (/^[1-4]$/.test(e.key)) {
+        e.preventDefault();
+        answer(pairButtons[Number(e.key) - 1].dataset.label);
+      }
+      return;
+    }
     const letter = e.key.toUpperCase();
     const column = letters.indexOf(letter);
-    if (activeMenu || column < 0 || letter.length !== 1) return;
+    if (column < 0 || letter.length !== 1) return;
     e.preventDefault();
     answer(e.shiftKey ? lowerKeys[column].dataset.label : letter);
   });

@@ -82,10 +82,13 @@
     }
   }
 
-  function play(midi) {
-    if (muted || !Number.isFinite(midi) || midi < 0 || midi > 127) return;
+  function play(pitches) {
+    const group = (Array.isArray(pitches) ? pitches : [pitches]).filter(n => Number.isFinite(n) && n >= 0 && n <= 127);
+    if (muted || !group.length) return;
     if (!output || context.state !== 'running') unlock();
-    if (output) note(midi, context.currentTime, 1);
+    if (!output) return;
+    const start = context.currentTime;
+    for (const midi of group) note(midi, start, 1 / Math.sqrt(group.length));
   }
 
   function finish() {
@@ -151,7 +154,7 @@
         for (const n of notes) note(n.midi, time, volume, session, n.duration * eighth);
         cue(time, () => onStep?.(notes));
       }
-      cue(start + piece.span * 4 * eighth, () => {
+      cue(start + (piece.playbackLength ?? piece.span * 4) * eighth, () => {
         playback = null;
         onEnd?.();
       });

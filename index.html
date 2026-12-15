@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#e2dcff">
-  <meta name="description" content="跟着高亮音符读钢琴大谱表，在限时练习中学习左右手交替、双手合奏、调号与和弦。">
+  <meta name="description" content="先读右手，再读左手，最后看钢琴大谱表选出双手组合。三级谱例支持计时练习、试听和错题回顾。">
   <title>喵喵读谱 · 钢琴五线谱练习</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-  <link rel="stylesheet" href="style.css?v=3">
-  <script src="audio.js?v=2" defer></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script src="audio.js?v=4" defer></script>
   <script src="staff.js?v=3" defer></script>
-  <script src="pieces/grade1.js" defer></script>
-  <script src="pieces/grade2.js" defer></script>
-  <script src="pieces/grade3.js" defer></script>
+  <script src="pieces/grade1.js?v=4" defer></script>
+  <script src="pieces/grade2.js?v=4" defer></script>
+  <script src="pieces/grade3.js?v=4" defer></script>
   <script src="score.js?v=3" defer></script>
+  <script src="practice.js?v=4" defer></script>
   <script src="glyphs.js" defer></script>
-  <script src="grand.js" defer></script>
-  <script src="game.js?v=3" defer></script>
+  <script src="grand.js?v=4" defer></script>
+  <script src="game.js?v=4" defer></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -78,35 +79,44 @@
         <img src="assets/maomao.svg" alt="" draggable="false">
       </div>
       <section id="board" aria-label="限时读谱练习">
-        <div class="toolbar" id="settings">
-          <div class="select-wrap">
-            <button id="level" class="choice" aria-expanded="false" aria-controls="levels">
-              <svg class="icon"><use href="#i-level"/></svg>
-              <span id="difficulty">第 2 级</span>
-              <svg class="icon arrow"><use href="#i-down"/></svg>
-            </button>
-            <div class="menu" id="levels" role="group" aria-label="选择难度" hidden></div>
+        <div class="toolbar">
+          <div id="settings">
+            <div class="select-wrap">
+              <button id="level" class="choice" aria-expanded="false" aria-controls="levels">
+                <svg class="icon"><use href="#i-level"/></svg>
+                <span id="difficulty">第 2 级</span>
+                <svg class="icon arrow"><use href="#i-down"/></svg>
+              </button>
+              <div class="menu" id="levels" role="group" aria-label="选择难度" hidden></div>
+            </div>
+            <div class="select-wrap">
+              <button id="time" class="choice" aria-expanded="false" aria-controls="durations">
+                <svg class="icon"><use href="#i-clock"/></svg>
+                <span id="duration">60 秒</span>
+                <svg class="icon arrow"><use href="#i-down"/></svg>
+              </button>
+              <div class="menu" id="durations" role="group" aria-label="选择时长" hidden></div>
+            </div>
+            <div class="best" title="当前难度和时长下，单轮答对的最多题数">
+              <svg class="icon"><use href="#i-trophy"/></svg>
+              <span>最高分</span> <strong id="best-score">0</strong>
+            </div>
           </div>
-          <div class="select-wrap">
-            <button id="time" class="choice" aria-expanded="false" aria-controls="durations">
+          <div id="stats" hidden>
+            <div class="counter right"><svg class="icon"><use href="#i-check"/></svg> <span>答对</span> <strong id="right">0</strong></div>
+            <div class="counter wrong"><svg class="icon"><use href="#i-close"/></svg> <span>答错</span> <strong id="wrong">0</strong></div>
+            <div class="clock">
+              <div class="track"><div id="remaining"></div></div>
               <svg class="icon"><use href="#i-clock"/></svg>
-              <span id="duration">60 秒</span>
-              <svg class="icon arrow"><use href="#i-down"/></svg>
-            </button>
-            <div class="menu" id="durations" role="group" aria-label="选择时长" hidden></div>
+              <strong id="countdown">01:00</strong>
+            </div>
           </div>
-          <div class="best" title="当前难度和时长下，单轮答对的最多题数">
-            <svg class="icon"><use href="#i-trophy"/></svg>
-            <span>最高分</span> <strong id="best-score">0</strong>
-          </div>
-        </div>
-        <div class="toolbar" id="stats" hidden>
-          <div class="counter right"><svg class="icon"><use href="#i-check"/></svg> <span>答对</span> <strong id="right">0</strong></div>
-          <div class="counter wrong"><svg class="icon"><use href="#i-close"/></svg> <span>答错</span> <strong id="wrong">0</strong></div>
-          <div class="clock">
-            <div class="track"><div id="remaining"></div></div>
-            <svg class="icon"><use href="#i-clock"/></svg>
-            <strong id="countdown">01:00</strong>
+          <div id="stages" role="group" aria-label="练习顺序，开始前可选择起点">
+            <button data-stage="right"><i aria-hidden="true">1</i>右手</button>
+            <svg class="icon"><use href="#i-next"/></svg>
+            <button data-stage="left"><i aria-hidden="true">2</i>左手</button>
+            <svg class="icon"><use href="#i-next"/></svg>
+            <button data-stage="both"><i aria-hidden="true">3</i>双手</button>
           </div>
         </div>
         <div id="score"></div>
@@ -124,6 +134,7 @@
           <div id="note-progress" hidden></div>
         </div>
         <div id="keys" aria-label="选择音名" role="group"></div>
+        <div id="pairs" aria-label="选择双手组合" role="group" hidden></div>
         <div class="actions">
           <button class="primary" id="start"><svg class="icon"><use href="#i-play"/></svg>开始练习</button>
           <button class="secondary" id="pause" hidden><svg class="icon"><use href="#i-pause"/></svg>暂停练习</button>

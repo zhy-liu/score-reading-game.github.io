@@ -3,7 +3,8 @@
 
   const paths = { ...Staff.paths, ...MusicGlyphs };
   const staffGap = 9;
-  const height = staffGap + 8.8;
+  const heightFor = stage => stage === 'both' ? staffGap + 8.8 : 9.6;
+  const visibleTracks = stage => stage === 'both' ? [0, 1] : [stage === 'right' ? 0 : 1];
   const ink = '#38324c';
   const glyph = (name, x, y, scale = .004) =>
     `<path transform="translate(${x} ${y}) scale(${scale} ${-scale})" d="${paths[name]}"/>`;
@@ -16,32 +17,31 @@
 
   const timePosition = key => 5.5 + Score.signatures[key].length * 1.12;
 
-  function header(piece, width, showTime) {
+  function header(piece, width, tracks) {
     const { key, meter } = piece;
     const sharp = Score.marks(key) === '#';
     const count = Score.signatures[key].length;
     const brace = glyph('brace', .15, staffGap + 4, (staffGap + 4) / 1000);
-    let svg = brace + stroke(1.38, 0, 1.38, staffGap + 4, .14);
+    let svg = tracks.length === 2 ? brace + stroke(1.38, 0, 1.38, staffGap + 4, .14) : '';
     const timeX = timePosition(key);
-    for (const base of [0, staffGap]) {
+    for (const [rowIndex, staff] of tracks.entries()) {
+      const base = rowIndex * staffGap;
       for (let row = 0; row < 5; row++) svg += stroke(1.38, base + row, width, base + row, .085);
-      svg += glyph(base ? 'bass' : 'treble', 1.98, base + (base ? 1 : 3));
+      svg += glyph(staff ? 'bass' : 'treble', 1.98, base + (staff ? 1 : 3));
       const pos = sharp ? [0, 1.5, -.5] : [2, .5, 2.5];
       for (let i = 0; i < count; i++) {
-        svg += glyph(sharp ? '#' : 'b', 5.1 + 1.12 * i, base + pos[i] + (base ? 1 : 0));
+        svg += glyph(sharp ? '#' : 'b', 5.1 + 1.12 * i, base + pos[i] + staff);
       }
-      if (showTime) {
-        const [upper, lower] = meter.split('/');
-        svg += glyph(upper, timeX, base + 1) + glyph(lower, timeX, base + 3);
-      }
+      const [upper, lower] = meter.split('/');
+      svg += glyph(upper, timeX, base + 1) + glyph(lower, timeX, base + 3);
     }
     return svg;
   }
 
-  function columns(piece, bar) {
+  function columns(piece, bar, tracks) {
     const positions = new Map();
-    for (const track of piece.tracks) {
-      for (const e of track[bar]) {
+    for (const staff of tracks) {
+      for (const e of piece.tracks[staff][bar]) {
         const acc = e.notes.some(n => n.mark);
         const previous = positions.get(e.time) || 0;
         positions.set(e.time, Math.max(previous, acc ? 1.22 : 0));
@@ -76,7 +76,7 @@
     return groups;
   }
 
-  function drawGroup(group, base) {
+  function drawGroup(group, base, bar) {
     const ys = group.flatMap(e => e.notes.map(n => anchor(n, base)));
     const up = Math.max(...ys) + Math.min(...ys) > 2 * (base - 2);
     const direction = up ? -1 : 1;
@@ -102,7 +102,7 @@
         const displaced = Math.abs(y - priorY) === .5;
         const hx = x + (displaced ? -direction * 1.05 : 0);
         priorY = displaced ? Infinity : y;
-        svg += `<g data-head="${index(note)}" data-x="${hx}" data-y="${y}" fill="currentColor">`;
+        svg += `<g data-head="${index(note)}" data-bar="${note.bar}" data-x="${hx}" data-y="${y}" fill="currentColor">`;
         if (note.mark) svg += glyph(note.mark, hx - 1.87, y);
         svg += glyph(head, hx - halfWidth, y);
         if (dotted(duration)) svg += dot(hx + .99, y);
@@ -118,7 +118,7 @@
     if (!stems.length) return svg;
     if (stems.length === 1) {
       const { x, start, end, duration, notes } = stems[0];
-      svg += `<g data-stem="${notes.map(index).join(' ')}">${stroke(x, start, x, end, .132)}`;
+      svg += `<g data-stem="${notes.map(index).join(' ')}" data-bar="${bar}">${stroke(x, start, x, end, .132)}`;
       if (duration < 2) svg += glyph((up ? 'up' : 'down') + (duration === .5 ? '2' : ''), x - .062, end);
       return svg + '</g>';
     }
@@ -141,24 +141,27 @@
     return svg;
   }
 
-  function system(piece, bars, requested, showTime = true) {
-    const layout = bars.map(b => columns(piece, b));
+  function system(piece, bars, requested, stage) {
+    const tracks = visibleTracks(stage);
+    const lastLine = tracks.length === 2 ? staffGap + 4 : 4;
+    const layout = bars.map(b => columns(piece, b, tracks));
     const baseWidth = layout.reduce((total, c) => total + c.width, 0);
-    const left = timePosition(piece.key) + (showTime ? 2.1 : 0);
+    const left = timePosition(piece.key) + 2.1;
     const width = Math.max(requested, left + baseWidth);
     const ratio = (width - left) / baseWidth;
     let x = left;
-    let svg = header(piece, width, showTime);
+    let svg = header(piece, width, tracks);
     bars.forEach((bar, i) => {
       const { offsets, width: natural } = layout[i];
       const end = x + natural * ratio;
-      for (const [t, track] of piece.tracks.entries()) {
-        const base = t * staffGap + 4;
+      for (const [row, t] of tracks.entries()) {
+        const track = piece.tracks[t];
+        const base = row * staffGap + 4;
         const positioned = track[bar].map(event => {
           const wholeRest = !event.notes.length && event.duration === piece.span;
           return { ...event, wholeRest, x: wholeRest ? (x + end) / 2 : x + offsets.get(event.time) * ratio };
         });
-        for (const group of groupBeams(positioned, piece.meter)) svg += drawGroup(group, base);
+        for (const group of groupBeams(positioned, piece.meter)) svg += drawGroup(group, base, bar);
         if (i === 0 && positioned[0].continued) {
           for (const n of positioned[0].notes) {
             const side = n.step >= 4 ? -1 : 1;
@@ -181,59 +184,88 @@
           }
         }
       }
-      svg += stroke(end, 0, end, staffGap + 4, bar === 3 ? .36 : .1);
-      if (bar === 3) svg += stroke(end - .57, 0, end - .57, staffGap + 4);
+      svg += stroke(end, 0, end, lastLine, bar === 3 ? .36 : .1);
+      if (bar === 3) svg += stroke(end - .57, 0, end - .57, lastLine);
       x = end;
     });
-    return `<svg viewBox="0 -2.4 ${width + .4} ${height}" color="${ink}" fill="currentColor" role="img" aria-label="钢琴大谱表，第 ${bars[0]+1} 至 ${bars.at(-1)+1} 小节">
+    const height = heightFor(stage);
+    const inset = stage === 'both' ? 0 : 1.25;
+    return `<svg viewBox="${inset} ${(lastLine - height) / 2} ${width + .4 - inset} ${height}" color="${ink}" fill="currentColor" role="img" aria-label="${Practice.names[stage]}谱，第 ${bars[0]+1} 至 ${bars.at(-1)+1} 小节">
       <g class="cursors"></g>${svg}</svg>`;
   }
 
-  function highlight(root, targets) {
+  function highlight(root, targets, stage) {
     root.querySelectorAll('.active').forEach(el => el.classList.remove('active'));
     root.querySelectorAll('.cursors').forEach(el => el.replaceChildren());
+    const at = Math.max(...targets.map(n => n.at));
+    let cursorDrawn = false;
     for (const target of targets) {
-      const node = root.querySelector(`[data-head="${target.index}"]`);
+      const node = root.querySelector(`[data-head="${index(target)}"][data-bar="${target.bar}"]`);
       if (!node) continue;
       const svg = node.ownerSVGElement;
       node.classList.add('active');
-      svg.querySelector(`[data-stem~="${target.index}"]`)?.classList.add('active');
+      const stem = svg.querySelector(`[data-stem~="${index(target)}"][data-bar="${target.bar}"]`);
+      stem?.classList.add('active');
       const { x, y } = node.dataset;
-      svg.querySelector('.cursors').insertAdjacentHTML('beforeend',
-        `<rect x="${x - 1.02}" y="${target.clef === 'treble' ? -1.36 : staffGap - 1.36}" width="2.04" height="6.72" fill="#eee7ff" rx=".68"/>
-         <circle cx="${x}" cy="${y}" r="1.03" fill="#bc9bff" fill-opacity=".6"/>`);
+      const cursors = svg.querySelector('.cursors');
+      if (!cursorDrawn && target.at === at) {
+        cursors.insertAdjacentHTML('afterbegin',
+          `<rect x="${x - 1.02}" y="-1.36" width="2.04" height="${stage === 'both' ? staffGap + 6.72 : 6.72}" fill="#eee7ff" rx=".68"/>`);
+        cursorDrawn = true;
+      }
+      cursors.insertAdjacentHTML('beforeend',
+        `<circle cx="${x}" cy="${y}" r="1.03" fill="#bc9bff" fill-opacity=".6"/>`);
     }
   }
 
   const box = document.querySelector('#score');
   let piece;
+  let stage;
   let selected = [];
+  let page;
   const results = new Map();
+  // Keep one system visible. On a phone, turn the page after two measures.
+  const currentPage = () => box.clientWidth < 590 ? Math.floor(selected[0].bar / 2) : -1;
+
   function draw() {
     if (!piece || !box.clientWidth || !box.clientHeight) return;
-    const rows = box.clientWidth < 590 && box.clientHeight > 210 ? [[0, 1], [2, 3]] : [[0, 1, 2, 3]];
-    const requested = box.clientWidth * rows.length * height / box.clientHeight;
-    box.innerHTML = rows.map((bars, row) => system(piece, bars, requested, row === 0)).join('');
-    for (const [key, value] of results) mark(key, value);
-    highlight(box, selected);
+    page = currentPage();
+    const bars = page < 0 ? [0, 1, 2, 3] : [page * 2, page * 2 + 1];
+    const requested = box.clientWidth * heightFor(stage) / box.clientHeight;
+    box.innerHTML = system(piece, bars, requested, stage);
+    for (const [key, value] of results) colorHeads(key, value);
+    highlight(box, selected, stage);
+  }
+  function colorHeads(key, result) {
+    box.querySelectorAll(`[data-head="${key}"]`).forEach(n => n.classList.add(result));
   }
   function mark(key, result) {
     results.set(key, result);
-    box.querySelectorAll(`[data-head="${key}"]`).forEach(n => n.classList.add(result));
+    box.classList.add('answered');
+    colorHeads(key, result);
   }
-  function show(next) {
+
+  function show(next, hand, notes) {
     piece = next;
-    selected = [piece.targets[0]];
+    stage = hand;
+    selected = notes;
     results.clear();
+    box.classList.remove('answered');
     draw();
   }
-  function example(piece, note) {
+  function example(piece, question) {
     const div = document.createElement('div');
     div.className = 'excerpt';
-    div.innerHTML = system(piece, [note.bar], 26);
-    highlight(div, [note]);
+    div.innerHTML = system(piece, [question.bar], 24, question.stage);
+    highlight(div, question.notes, question.stage);
     return div;
   }
   new ResizeObserver(draw).observe(box);
-  window.Grand = { show, mark, example, focus(notes) { selected = notes; highlight(box, notes); } };
+  function focus(notes) {
+    selected = notes;
+    box.classList.remove('answered');
+    if (page !== currentPage()) draw();
+    else highlight(box, selected, stage);
+  }
+  window.Grand = { show, mark, example, focus };
 })();
