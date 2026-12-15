@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 182" fill="none" stroke="#4c3757" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+  <defs>
+    <linearGradient id="fluff" x2="0" y2="1">
+      <stop stop-color="#fffef9"/>
+      <stop offset=".78" stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#ffe9d7"/>
+    </linearGradient>
+    <linearGradient id="ginger" x2=".2" y2="1">
+      <stop stop-color="#ffbc66"/>
+      <stop offset="1" stop-color="#ff994f"/>
+    </linearGradient>
+    <linearGradient id="violet" x1=".1" x2=".9" y2=".9">
+      <stop stop-color="#c9a6ff"/>
+      <stop offset=".55" stop-color="#946afa"/>
+      <stop offset="1" stop-color="#7142da"/>
+    </linearGradient>
+    <path id="face" d="M65 101C65 88 68 79 73 70Q67 23 80 18Q89 13 126 41Q151 35 175 41Q209 14 219 17Q231 20 227 70C236 86 239 105 234 122Q230 145 211 154H90Q64 142 65 101Z"/>
+    <clipPath id="fur"><use href="#face"/></clipPath>
+    <g id="earpiece">
+      <rect x="38" y="85" width="33" height="49" rx="15" fill="url(#violet)"/>
+      <rect x="49" y="76" width="27" height="66" rx="13.5" fill="#7650d8"/>
+      <rect x="54" y="76" width="22" height="66" rx="11" stroke="none" fill="#a781ff"/>
+      <path d="M56 91Q56 84 62 83M44 104V99" stroke="#f4e8ff" stroke-width="3.8"/>
+      <rect x="49" y="76" width="27" height="66" rx="13.5"/>
+      <path d="M69 110V128" stroke="#cdb6ff" stroke-width="4"/>
+    </g>
+    <g id="eye">
+      <ellipse cx="115" cy="103" rx="10.2" ry="12.4" fill="#402f46" stroke="none"/>
+      <circle cx="112" cy="99" r="3.8" stroke="none" fill="white"/>
+      <circle cx="119" cy="108" r="1.65" stroke="none" fill="#ffeed8"/>
+    </g>
+    <g id="paw">
+      <path d="M78 155Q78 137 100 137Q121 137 122 154C124 170 113 175 100 175Q77 175 78 155Z" fill="url(#fluff)"/>
+      <path d="M81 157Q83 168 100 168Q117 168 120 156Q121 173 100 173Q80 173 81 157" fill="#ffdfcf" stroke="none"/>
+      <path d="M93 165Q91 168 93 173M106 165Q104 168 106 173" stroke-width="3"/>
+    </g>
+  </defs>
+  <!-- Padded headband -->
+  <path d="M51 100C50-28 250-28 249 100L231 103C231-3 69-3 69 103Z" fill="url(#violet)"/>
+  <path d="M121 14Q150 5 179 14" stroke="#f6dbff" stroke-width="4"/>
+  <use href="#face" fill="url(#fluff)"/>
+  <g clip-path="url(#fur)" stroke="none">
+    <path fill="url(#ginger)" d="M59 91Q96 91 111 72Q127 56 130 30L55 9ZM169 25Q172 80 238 88L234 9Z"/>
+    <path d="M125 40Q124 62 131 61Q139 59 140 36L146 32Q141 71 151 69Q159 69 157 32L164 37Q163 61 172 59Q178 56 174 30Z" fill="#ffb364"/>
+    <path d="M85 65Q79 35 86 32Q89 31 111 50Q96 55 85 65M214 65Q220 35 214 32Q211 31 189 50Q204 55 214 65" fill="#ff897e" stroke="#cf6b58" stroke-width="2.5"/>
+    <path d="M89 56L88 39L101 49M211 56L212 39L199 49" fill="#ffb0a3"/>
+    <ellipse cx="99" cy="119" rx="13" ry="7.5" fill="#ffacac"/>
+    <ellipse cx="201" cy="119" rx="13" ry="7.5" fill="#ffacac"/>
+  </g>
+  <use href="#face"/>
+  <use href="#earpiece" transform="rotate(-8 57 110)"/>
+  <use href="#earpiece" transform="translate(300) scale(-1 1) rotate(-8 57 110)"/>
+  <g stroke-width="3.4">
+    <path d="M94 124L77 121M95 131L82 135M206 124L223 121M205 131L218 135"/>
+  </g>
+  <use href="#eye"/><use href="#eye" x="70"/>
+  <path d="M140 119Q141 134 150 134T160 119L150 115Z" fill="#ff858d" stroke-width="3.2"/>
+  <path d="M134 114C135 123 147 123 150 114C153 123 165 123 166 114" fill="#fffaf0" stroke-width="3.6"/>
+  <path fill="#563445" stroke="none" d="M144 108Q144 104 150 104T156 108Q150 119 144 108"/>
+  <use href="#paw"/>
+  <use href="#paw" x="100"/>
+</svg>
